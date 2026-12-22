@@ -1,0 +1,14 @@
+MRIO	1	aggregate	ok
+VAL	now_delivered	200
+VAL	now_opens	50
+VAL	now_clicks	5
+VAL	past_delivered	0
+VAL	past_opens	0
+VAL	past_clicks	0
+VAL	now_open_rate	25.0
+VAL	now_click_rate	2.5
+VAL	past_open_rate	-
+VAL	past_click_rate	-
+VAL	open_diff	-
+VAL	click_diff	-
+END	12

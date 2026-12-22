@@ -1,0 +1,7 @@
+MRIO	1	mask	ok
+REC	u1	〒[POSTAL_1]
+REC	u2	〒[POSTAL_1]
+REC	u3	郵便番号は[POSTAL_1]です
+REC	u4	[POSTAL_1]
+REC	u5	郵便番号、[POSTAL_2]
+END	5	0	0	2

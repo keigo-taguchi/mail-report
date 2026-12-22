@@ -1,0 +1,197 @@
+# ビルドマシンの準備
+
+公式リポジトリ https://github.com/anthropics/rattle のコミット `3237c1496bb7566637d2bacf51c67d8c984d4e56`（2026-12-17、"Initial release"）を読んでまとめました。確認日は 2026-12-22 です。この時点で、`main` のコミットはこの 1 つだけ、リリースは 0 件でした。
+
+**このページの手順は、まだ誰も試していません。** 資料を作った PC は Mac で、Rattle は動きません。公式の文書とソースを読んで書いたものです。公式の文書で確かめられなかったところには「未確認」と付けています。
+
+## 1. マシンの条件
+
+| 項目 | 条件 | 出典 |
+|---|---|---|
+| OS と CPU | x86-64 の Linux、AVX2 が使えること | `rattle/README.md` Getting started |
+| CPU の細かい条件 | x86-64-v3 に当たるもの。証明は Linux 6.18 のふるまいを前提にしている | `rattle/docs/THREAT_MODEL.md` |
+| メモリー | コンパイラのビルドに 32 GiB。その後の利用だけなら 16 GiB | `rattle/README.md` |
+| ディスク | 約 10 GB。公式のテストを全部動かすなら 100 GB | 同上 |
+| 時間 | コンパイラのビルドに、12 コアと 32 GiB で 4〜6 時間 | 同上 |
+| ネットワーク | 必要 | 同上 |
+| 道具 | gcc、rustup、Bash 4.4 以降、GNU の基本コマンド（coreutils 8.31 以降）、`bazel` という名前で入れた Bazelisk | 同上 |
+
+- 取得したリポジトリは、履歴を 1 つに絞っても約 1 GB、約 59,000 ファイルでした（Mac で計測）。
+- 使う Linux の種類（Ubuntu など）は、公式に指定がありません。未確認です。
+- Docker などのコンテナの中で動くかは未確認です。
+- 8 コアなど、12 コア未満での所要時間は未確認です。
+- Mac の Docker や Rosetta で x86-64 をまねて動かす方法は、公式に記載がありません。未確認なので、x86-64 の実機か仮想マシンを使ってください。
+
+条件は次で確かめられます。いずれも一般的な Linux のコマンドです。
+
+```bash
+uname -sm; nproc; free -g; df -h .; grep -m1 -ow avx2 /proc/cpuinfo
+```
+
+`Linux x86_64` と `avx2` が出れば、OS と CPU の条件は満たしています。
+
+## 2. 安全のための前提
+
+公式に、次のように書かれています。
+
+- 研究段階のもので、保守も外からの変更の受け付けもしていません。
+- 安全性の監査を受けていないので、本番での利用や、信頼できないコードの検証には使わないこと。
+- 証明を省いたビルドでは、安全なはずのコードでもメモリーを壊すことがあります。
+- 公式のテストは未検証のプログラムを動かすので、隔離した環境で動かすことが勧められています。
+- AnTT と Bazel のキャッシュを、信頼できない人や処理と共有しないこと。
+
+このため、ビルドマシンには本物の通話、顧客情報、API キーを置かないでください。使うのはダミーデータだけです。
+
+## 3. コンパイラを作る
+
+リポジトリを取得し、資料と同じコミットに合わせます。
+
+```bash
+git clone https://github.com/anthropics/rattle.git
+```
+
+```bash
+cd rattle && git checkout 3237c1496bb7566637d2bacf51c67d8c984d4e56
+```
+
+以下は、取得したリポジトリの中の `rattle/` フォルダで行います（`rattle/rattle/`）。隣の `antt/` と `x86-model/` も使うので、フォルダの並びは変えません。
+
+```bash
+cd rattle
+```
+
+```bash
+(cd ../antt && rustup target add x86_64-unknown-linux-musl)
+```
+
+```bash
+./bootstrap.sh
+```
+
+- 4〜6 時間かかります。途中で 1 時間ほど何も表示されないことがありますが、正常です。接続が切れても続くように、`tmux` などの中で動かしてください。
+- 一部の関数がコンパイルされないという表示が出ますが、無害と書かれています。
+- 最後に `Stages 4 and 5 are equal. The compiler is build/rattle, and no theorem covers it.` と SHA-256 が出れば成功です。できたものは `build/rattle` です。
+- Rust の版は `antt/rust-toolchain.toml` が `nightly-2026-08-15` に、Bazel の版は `rattle/.bazelversion` が 9.3.1 に決めています。
+
+できた `build/rattle` の SHA-256、かかった時間、マシンの条件を、作業の記録に残してください。
+
+## 4. 動くことを確かめる
+
+### 段階 1: 公式のサンプル
+
+`rattle/` フォルダで動かします。
+
+```bash
+echo hello | bazel run //tests/programs/cat
+```
+
+標準入力をそのまま標準出力に写すプログラムを、証明を確かめてから動かします。`hello` と出れば成功です。初回は論理と標準ライブラリの検査があり、12 コアで約 5 分と書かれています。
+
+今回の部品も「標準入力を読み、標準出力に書き、終了コードを返す」ので、この確認がいちばん近い土台になります。
+
+```bash
+bazel test //tests/runner/stack:stack_test
+```
+
+`#[test]` の付いた関数を動かす、公式の例です。
+
+### 段階 2: 自分のフォルダの最小のプログラム
+
+公式の `rattle/tests/outside` をまねて、別のフォルダに 4 つのファイルを作ります。公式の文書にあるのは、`.bazelversion` を写すことと、ラベルを `@rattle//…` と書くことです。`tests/outside` の説明にある確認は `bazel build --nobuild :program` までで、**外のフォルダから実際にビルドして動かせるかは未確認**です。
+
+`.bazelversion`:
+
+```
+9.3.1
+```
+
+`MODULE.bazel`（`path` は、自分のフォルダから見た `rattle/rattle` の場所に変える）:
+
+```
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "../rattle/rattle",
+)
+```
+
+`BUILD.bazel`:
+
+```
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "program",
+    deps = ["@rattle//library/std"],
+)
+```
+
+`src/main.rt`（公式の `rattle/tests/programs/hello/src/main.rt` の本文と同じ）:
+
+```rattle
+#![dialect(Rust)]
+
+use std::io::{self, Write};
+use std::process::ExitCode;
+
+fn main() -> io::Result<ExitCode> {
+    let text = "hello\n";
+    io::stdout().write_all(text.as_bytes())?;
+    Ok(ExitCode::SUCCESS)
+}
+```
+
+まず公式と同じ確認をし、通ったら動かします。
+
+```bash
+bazel build --nobuild :program
+```
+
+```bash
+bazel run :program
+```
+
+外のフォルダからうまくいかないときは、公式の `rattle/` フォルダの中に部品のフォルダを置き、`//library/std` のように書く方法に切り替えてください。公式のサンプルはすべてこの形です。
+
+`rattle/.bazelrc` には `build --@rules_rust//rust/toolchain/channel=nightly` などの設定があります。外のフォルダに同じ設定が要るかは未確認です。
+
+## 5. ビルドの種類
+
+| やり方 | 証明 | 使いどころ |
+|---|---|---|
+| `bazel build` | 確かめる | 仕上げ。成否は Bazel の終了コードで見る。失敗しても前回の実行ファイルが残るため、ファイルの有無で判断しない |
+| `bazel run //PACKAGE:NAME.dev` | 変えたところだけ | 書いている途中。合格の判定にはならない |
+| 規則に `proved = False` | 省く | 動きを急いで見たいとき。何も保証されない |
+| `rattle build --unproved` | 省く | 同上。Bazel なしで動く |
+
+規則に `o3 = True` を足すと、速い実行ファイルになります。できた実行ファイルは `bazel-bin/PACKAGE/NAME` です。
+
+実行ファイルは起動時に 256 MiB のアドレス空間を予約します。`ulimit -v` をそれより小さくすると、何も言わずに `SIGSEGV` で落ちます。
+
+## 6. 部品を作るときに使えるもの
+
+次は、上のコミットのソースにあることを確かめました。場所は `rattle/library/` からの相対です。**組み合わせてコンパイルしたことはありません。**
+
+| 用途 | 使うもの | 場所 |
+|---|---|---|
+| 標準入力 | `std::io::stdin()`、`Read` の `read_to_end` | `std/src/io/input.rt` |
+| 読む量の上限 | `Read` の `take(limit: u64)` | `std/src/io/read.rt` |
+| 標準出力 | `std::io::stdout()`、`Write` の `write_all` | `std/src/io/streams.rt`、`output.rt` |
+| UTF-8 の確認 | `std::str::from_utf8`、`String::from_utf8` | `core/src/str/utf8.rt`、`std/src/string.rt` |
+| 文字列 | `as_bytes`、`push`、`push_str`、`split_once`、`strip_prefix`、`parse` | `core/src/str/`、`std/src/string.rt` |
+| 終了コード | `main` から `u8` か `ExitCode` を返す。`std::process::exit(code: i32)` もある | `std/src/process.rt` |
+
+次は、標準ライブラリに**ありません**。
+
+- JSON の読み書き、正規表現
+- TLS
+- ほかのプロセスの起動（`Command`）。公式が「ない」と明記しています
+
+書き方の選び方は次のとおりです。
+
+- 最初は、先頭に `#![dialect(Rust)]` を付けた Rust 風の書き方で始めます。桁あふれや範囲外の読み取りは異常終了になり、多くの場合は手書きの証明なしで、メモリーの安全までは確かめられます。
+- 近い例は `rattle/tests/first_programs/settings_parser`（行を読み分ける）、`rattle/tests/programs/cat`（標準入出力の証明）、`rattle/tests/programs/head`（1 行目だけを写す）です。
+- ただし、公式に「安全なコードでも証明を作れないことがある」と書かれています。その場合は書き方を変えるか、手で証明します。
+- AI に手伝わせるときは、公式の `skills/rattle` と `skills/antt` を読ませます。Rattle は Rust ではないので、Rust の知識だけで書かせないでください。
+
+読む順番は、`rattle/docs/GUIDE.md`、`rattle/tests/dialect/README.md`、`skills/rattle/SKILL.md`、必要になったら `rattle/docs/REFERENCE.md` です。

@@ -1,0 +1,3 @@
+MRIO	1	aggregate
+REC	n	now	100	-1	4
+END	1

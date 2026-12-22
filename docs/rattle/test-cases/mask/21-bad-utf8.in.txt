@@ -1,0 +1,3 @@
+MRIO	1	mask
+REC	u1	ÿþ
+END	1

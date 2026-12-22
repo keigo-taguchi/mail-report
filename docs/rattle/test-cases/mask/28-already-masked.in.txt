@@ -1,0 +1,4 @@
+MRIO	1	mask
+REC	u1	はい
+REC	u2	[PHONE_1]です
+END	2

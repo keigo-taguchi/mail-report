@@ -1,0 +1,2 @@
+MRIO	1	mask	ok
+END	0	0	0	0

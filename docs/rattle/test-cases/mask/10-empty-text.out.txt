@@ -1,0 +1,4 @@
+MRIO	1	mask	ok
+REC	u1	
+REC	u2	はい
+END	2	0	0	0

@@ -1,0 +1,6 @@
+MRIO	1	mask	ok
+REC	u1	[PHONE_1]
+REC	u2	([PHONE_1]
+REC	u3	[PHONE_2]
+REC	u4	窓口は[PHONE_3]です
+END	4	3	0	0

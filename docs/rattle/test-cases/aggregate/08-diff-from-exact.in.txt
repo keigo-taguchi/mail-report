@@ -1,0 +1,4 @@
+MRIO	1	aggregate
+REC	n	now	10000	2544	4
+REC	p	past	10000	2496	14
+END	2

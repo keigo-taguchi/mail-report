@@ -1,0 +1,218 @@
+"use strict";
+{
+const main = document.getElementById("main");
+let leave = null; // 画面を離れる前に、編集中の内容を保存する処理
+let S; // 設定と接続の状態
+// 文字はすべて textContent で入れる（件名や Claude の文章を HTML として扱わない）
+const el = (tag, props = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) k === "class" ? (e.className = v) : (e[k] = v);
+  e.append(...kids.filter((k) => k != null));
+  return e;
+};
+const day = (s) => { const [y, m, d] = s.split("-").map(Number); return `${m}/${d}（${"日月火水木金土"[new Date(y, m - 1, d).getDay()]}）`; };
+const meter = (rate, cls = "") => { const i = el("i"); i.style.width = rate.endsWith("%") ? rate : "0"; return el("div", { class: `m ${cls}` }, el("u", {}, i), rate); };
+const show = (...kids) => { leave = null; main.replaceChildren(...kids.filter((k) => k != null)); const h = main.querySelector("h1"); if (h) { h.tabIndex = -1; h.focus(); } };
+const api = async (path, opt) => { const r = await fetch(path, opt); const v = await r.json(); if (!r.ok) throw new Error(v.error); return v; };
+const send = (method, path, body = {}) => api(path, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+const btn = (label, onclick, props = {}) => el("button", { type: "button", onclick, ...props }, label);
+const note = () => el("p", { ariaLive: "polite" });
+const say = (n, text, cls = "err") => { n.className = cls; n.textContent = text; };
+// 押している間はボタンを止め、失敗したら理由をその場に出す
+const act = (n, work) => async (e) => { const b = e.currentTarget; b.disabled = true; say(n, "", ""); try { await work(); } catch (x) { say(n, x.message); } b.disabled = false; };
+const fail = (e) => show(el("h1", {}, "表示できませんでした"), el("p", { class: "err" }, e.message));
+let running = null;
+
+const when = (s) => (s ? `${day(s.slice(0, 10))}${s.slice(11)}` : "日時は未定");
+const list = async (message = "") => {
+  const { campaigns, drafts } = await api("/api/campaigns");
+  const live = S.settings.mode === "live", n = note(), file = el("input", { type: "file", accept: ".csv,text/csv", hidden: true });
+  say(n, message, "ok");
+  file.onchange = async () => {
+    try {
+      const bytes = await file.files[0].arrayBuffer();
+      let csv;
+      try { csv = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { csv = new TextDecoder("shift_jis").decode(bytes); }
+      const { count } = await send("POST", "/api/import", { csv });
+      await list(`${count}件の配信を登録しました。「開封率を取り込む」を押してください`);
+    } catch (e) { say(n, e.message); }
+    file.value = "";
+  };
+  const tools = live && el("div", { class: "row" },
+    btn("開封率を取り込む", act(n, async () => {
+      const r = await send("POST", "/api/refresh");
+      await list([`${r.updated}件を更新しました`, r.notFound.length && `カテゴリが見つからない配信：${r.notFound.join("、")}`, ...r.problems].filter(Boolean).join("。"));
+    }), { class: "go" }),
+    btn("過去の配信をCSVで登録", () => file.click()), file);
+  const D = { draft: "下書き", reserving: "予約を確認中", reserved: "予約済み" };
+  show(el("h1", {}, "配信一覧"), el("small", {}, `開封率 = 開封した人数 ÷ 届いた人数。メールアプリの自動開封を含みます。${live ? "" : "表示中は見本データです。"}`), tools || null, n,
+    drafts.length ? el("h2", {}, "作成中と予約済み") : null,
+    drafts.length ? el("ol", { class: "rows" }, ...drafts.map((d) => el("li", {}, el("small", {}, when(d.sendAt)), el("b", {}, d.name || "（名前なし）"), el("small", {}, D[d.status] + (d.count && d.status !== "draft" ? `　${d.count.toLocaleString()}人` : "")), btn(d.status === "draft" ? "続きを書く" : "予約を見る", () => open(d.id))))) : null,
+    el("h2", {}, "配信の結果"),
+    campaigns.length ? el("ol", { class: "rows" }, ...campaigns.map((c) => el("li", {}, el("small", {}, day(c.sentOn)), el("b", {}, c.name), c.openRate.endsWith("%") ? meter(c.openRate) : el("small", {}, "まだ数字なし"),
+      c.ready ? btn(c.analyzed ? "レポートを見る" : "分析する", () => (c.analyzed ? report(c.id).catch(fail) : analyze(c.id, c.name)), { class: c.analyzed ? "" : "go" }) : el("small", {}, `${day(c.readyOn)}から分析できます`))))
+      : el("p", {}, "まだ配信がありません。過去の配信を CSV で登録するか、新しいメールを作ってください。"));
+};
+
+const KEYS = { sendgrid: ["SendGrid の API キー", "統計とカテゴリの読み取り権限だけのもの"], claude: ["Claude の API キー", "登録しないときは、このPCの Claude Code のログインを使います"], sender: ["送信システムのトークン", "先に URL を保存してください"] };
+const settings = async () => {
+  S = await api("/api/state");
+  const s = S.settings, n = note(), top = note();
+  const mode = (m, t) => btn(t, act(top, async () => { S = await send("POST", "/api/settings", { mode: m }); await settings(); }), { ariaPressed: s.mode === m });
+  const keyBox = (name) => {
+    const [title, help] = KEYS[name], m = note(), input = el("input", { type: "password", autocomplete: "off", ariaLabel: title, placeholder: S.keys[name] ? "登録済み（替えるときだけ入力）" : "貼り付けてください" });
+    say(m, S.keys[name] ? "✓ 登録済み" : "", "ok");
+    const save = (value) => act(m, async () => { const r = await send("POST", "/api/keys", { name, value: value ?? input.value }); S = r.state; input.value = ""; input.placeholder = S.keys[name] ? "登録済み（替えるときだけ入力）" : "貼り付けてください"; say(m, r.message, "ok"); });
+    return el("fieldset", {}, el("legend", {}, title), el("small", {}, help), el("div", { class: "row" }, input, btn("確かめて登録", (e) => (input.value.trim() ? save()(e) : say(m, "キーを入力してください"))), btn("登録を消す", save(""))), m);
+  };
+  const budget = el("input", { id: "budget", type: "number", min: 0.1, max: 20, step: 0.1, value: s.budgetUsd }), prefix = el("input", { id: "prefix", value: s.prefix }), url = el("input", { id: "url", type: "url", value: s.senderUrl, placeholder: "https://" });
+  const region = el("select", { id: "region" }, el("option", { value: "global" }, "通常"), el("option", { value: "eu" }, "EU")); region.value = s.region;
+  show(el("h1", {}, "設定"),
+    el("fieldset", {}, el("legend", {}, "使うデータ"), el("div", { class: "row pick" }, mode("sample", "見本データで試す"), mode("live", "実際の配信を使う")), el("small", {}, "見本データのときは、予約しても実際には送られません。"), top),
+    keyBox("sendgrid"), keyBox("claude"),
+    el("fieldset", {}, el("legend", {}, "分析と送信"),
+      el("label", {}, "1回の費用の上限（ドル）", budget), el("label", {}, "分析するカテゴリの始まり", prefix), el("label", {}, "SendGrid の地域", region), el("label", {}, "送信システムの URL ", el("small", {}, "（変えるとトークンの登録も消えます）"), url),
+      el("div", { class: "row" }, btn("保存する", act(n, async () => { S = await send("POST", "/api/settings", { budgetUsd: Number(budget.value), prefix: prefix.value.trim(), region: region.value, senderUrl: url.value.trim() }); await settings(); say(main.querySelector("#saved"), "保存しました", "ok"); }), { class: "go" })), n, el("p", { id: "saved", ariaLive: "polite" })),
+    keyBox("sender"), el("p", {}, el("small", {}, "キーは OS のキー保管機能に入れます。画面には二度と表示しません。")));
+};
+
+const open = async (id) => { try { const d = await api(`/api/drafts/${id}`); d.status === "draft" ? make(d) : booked(d); } catch (e) { fail(e); } };
+const create = async (fromCampaign = "") => { try { make(await send("POST", "/api/drafts", { fromCampaign })); } catch (e) { fail(e); } };
+
+const make = (d) => {
+  const url = `/api/drafts/${d.id}`, F = ["name", "slug", "memo", "link", "subjectA", "subjectB", "body", "groupId", "sendAt"], I = {}, n = note(), chk = el("ul", { class: "chk", ariaLive: "polite" });
+  const field = (k, label, help, node) => { node.id = k; node.value = d[k]; I[k] = node; node.addEventListener("input", later); return el("label", {}, label, " ", el("small", {}, help), node); };
+  let timer = 0, chain = Promise.resolve(), saved = Object.fromEntries(F.map((k) => [k, d[k]])), prev = null;
+  // 保存は順番に行い、変わった項目だけを送る
+  const save = () => { clearTimeout(timer); const p = chain.then(async () => {
+    const now = Object.fromEntries(F.map((k) => [k, I[k].value])), change = Object.fromEntries(F.filter((k) => now[k] !== saved[k]).map((k) => [k, now[k]]));
+    if (Object.keys(change).length) { d = await send("PUT", url, change); saved = now; checks(); }
+  }); chain = p.catch(() => {}); return p; };
+  function later() { clearTimeout(timer); timer = setTimeout(() => save().catch((e) => say(n, `保存できませんでした：${e.message}`)), 500); }
+  const checks = () => { chk.replaceChildren(...d.checks.map((c) => el("li", { class: c.ok ? "" : "ng" }, c.text))); };
+  const undo = btn("元に戻す", act(n, async () => { for (const k in prev) I[k].value = prev[k]; prev = null; await save(); undo.hidden = true; }), { hidden: true });
+  const lock = (on) => { for (const k of F) I[k].disabled = on; };
+  const write = (instruction) => act(n, async () => {
+    await save(); say(n, "Claude が書いています…", "ok"); lock(true);
+    try {
+      const old = { subjectA: I.subjectA.value, subjectB: I.subjectB.value, body: I.body.value };
+      const r = await send("POST", `${url}/write`, { instruction: instruction() });
+      d = r.draft; prev = old; undo.hidden = false;
+      for (const k in old) { I[k].value = d[k]; saved[k] = d[k]; }
+      checks(); say(n, `書きました（費用 ${r.costUsd.toFixed(2)}ドル）。内容を読んで確かめてください`, "ok");
+    } finally { lock(false); }
+  });
+  const order = el("input", { id: "order", maxLength: 500, placeholder: "例：もっと短く", ariaLabel: "直し方の指示" });
+  const group = el("select", {}, el("option", { value: "" }, "選んでください"), ...S.groups.map((g) => el("option", { value: g.id }, g.name)));
+  const fields = [
+    el("div", { class: "pair" }, field("name", "配信の名前", "", el("input", { maxLength: 100 })), field("slug", "管理名", "半角の英小文字と数字。例：check", el("input", { maxLength: 40 }))),
+    el("div", { class: "pair" }, field("groupId", "対象者", "", group), field("sendAt", "送信日時", "", el("input", { type: "datetime-local" }))),
+    field("memo", "伝えたいこと", "Claude はここにある事実だけを使います", el("textarea", { maxLength: 2000 })), field("link", "載せるリンク", "", el("input", { type: "url", placeholder: "https://" })),
+    el("div", { class: "row" }, btn("Claude に下書きしてもらう", write(() => ""), { class: "go" }), undo), n,
+    field("subjectA", "件名A", "", el("input", { maxLength: 200 })), field("subjectB", "件名B", "空にすると、件名を比べずに送ります", el("input", { maxLength: 200 })), field("body", "本文", "送信者の表示と配信停止の案内は、送信システムが付けます", el("textarea", {}))];
+  const n2 = note();
+  show(el("h1", {}, "メールを作成"), ...fields,
+    el("div", { class: "row" }, btn("短くする", write(() => "内容を変えずに短くする")), btn("やわらかくする", write(() => "内容を変えずに、やわらかい言い方にする")), order, btn("この指示で直す", (e) => (order.value.trim() ? write(() => order.value)(e) : order.focus()))),
+    chk, el("div", { class: "row" }, btn("内容を確認する", act(n2, async () => { await save(); const bad = d.checks.find((c) => !c.ok); if (bad) throw new Error(bad.text); await check(d); }), { class: "go" }),
+      btn("下書きを消す", (e) => { const b = e.currentTarget; if (b.dataset.sure) act(n2, async () => { await save(); await send("DELETE", url); leave = null; await list("下書きを消しました"); })({ currentTarget: b }); else { b.dataset.sure = 1; b.textContent = "本当に消す"; } })), n2);
+  checks();
+  leave = () => save();
+};
+
+const check = async (d) => {
+  if (!S.sender) { show(el("h1", {}, "送る前の確認"), el("p", {}, "送信システムがつながっていないため、ここから先へは進めません。下書きは保存してあります。"), el("div", { class: "row" }, btn("設定を開く", () => settings().catch(fail), { class: "go" }), btn("作成に戻る", () => open(d.id)))); return; }
+  const url = `/api/drafts/${d.id}`, count = await send("POST", `${url}/count`), num = (x) => `${x.toLocaleString()}人`, n = note(), g = S.groups.find((x) => x.id === d.groupId);
+  let agreed = false, side = "A";
+  const half = Math.ceil(count.deliverable / 2), subject = el("b"), pick = el("div", { class: "row pick" });
+  const sides = () => { subject.textContent = side === "A" ? d.subjectA : d.subjectB; pick.replaceChildren(...(d.subjectB.trim() ? ["A", "B"] : []).map((x) => btn(`${x}を見る`, () => { side = x; sides(); }, { ariaPressed: x === side }))); };
+  const test = btn("", act(n, async () => { d = await send("POST", `${url}/test`); say(n, d.practice ? "見本データなので、実際には送っていません" : "テストメールを送りました。届いたメールを確かめてください", "ok"); gate(); }));
+  const agree = btn("", () => { agreed = !agreed; gate(); });
+  const go = btn(`${num(count.deliverable)}への送信を予約する`, async () => {
+    go.disabled = true; say(n, "予約しています…", "ok");
+    try { booked(await send("POST", `${url}/reserve`, { hash: d.hash, count: count.deliverable })); }
+    catch (e) { const now = await api(url).catch(() => null); if (now && now.status !== "draft") booked(now, e.message); else { say(n, e.message); gate(); } }
+  }, { class: "go" });
+  const gate = () => { test.textContent = d.tested ? "✓ テスト送信済み" : "社内の宛先にテスト送信する"; agree.textContent = `${agreed ? "✓ " : ""}人数と日時を確認した`; agree.setAttribute("aria-pressed", agreed); go.disabled = !(d.tested && agreed && count.deliverable); };
+  const item = (k, ...v) => el("div", {}, el("dt", {}, k), ...v.map((x) => el("dd", {}, x)));
+  show(el("h1", {}, "送る前の確認"), d.practice ? el("p", { class: "note" }, "見本データです。予約しても、メールは送られません。") : null,
+    el("div", { class: "duo" }, el("dl", {}, item("対象者", `${g?.name ?? d.groupId} ${num(count.deliverable)}`, el("small", {}, `${num(count.total)}から、配信停止などの${num(count.excluded)}を除外`)),
+      item("分け方", d.categories.b ? `A ${num(half)}、B ${num(count.deliverable - half)}` : "分けずに全員へ同じ件名"), item("送信日時", `${d.sendAt.slice(0, 4)}年 ${when(d.sendAt)}`), item("自動で付くカテゴリ", ...Object.values(d.categories))),
+      el("div", {}, pick, el("div", { class: "mail" }, el("small", {}, "件名"), el("br"), subject, el("pre", {}, d.body)))),
+    el("h2", {}, "予約の前にすること"), el("div", { class: "row pick" }, test, agree), n, el("div", { class: "row" }, go, btn("作成に戻る", () => open(d.id))));
+  sides(); gate();
+};
+
+const booked = (d, message = "") => {
+  const url = `/api/drafts/${d.id}`, n = note(), sure = d.status === "reserved", past = new Date(d.sendAt) <= new Date(); say(n, message);
+  const sync = btn("状態を確かめる", act(n, async () => { const x = await send("POST", `${url}/sync`); if (x.status === "sent") await list(x.practice ? "送信日時を過ぎました（見本なので送っていません）" : "送信が終わりました。7日分の数字がそろうと分析できます"); else if (x.status === "draft") { make(x); } else booked(x); }));
+  show(el("h1", {}, sure ? (past ? "送信の時刻になりました" : `${when(d.sendAt)}に送信します`) : "予約できたか、まだ分かりません"),
+    d.practice ? el("p", { class: "note" }, "見本データです。メールは送られません。") : null,
+    el("p", {}, sure ? `「${d.name}」を${d.count.toLocaleString()}人に送る予約です。送信が始まるまでは取り消せます。` : "送信システムから返事がありませんでした。もう一度予約せず、「状態を確かめる」を押してください。"),
+    sure ? el("p", {}, `${day(d.resultOn)}から、7日分の開封を分析できます。`) : null, n,
+    el("div", { class: "row" }, sync, btn("予約を取り消す", act(n, async () => { await send("POST", `${url}/cancel`); await list("予約を取り消し、下書きに戻しました"); })), btn("配信一覧へ", () => list().catch(fail))));
+};
+
+const LABEL = { get_campaign_stats: "過去の配信と比べる", compare_segments: "対象者別に比べる", get_email_content: "件名と本文を読む" };
+const analyze = async (id, name) => {
+  const log = el("ol", { id: "log", ariaLive: "polite" }), stop = new AbortController();
+  running = stop;
+  const step = (t) => { if (log.lastChild?.textContent !== t) log.append(el("li", {}, t)); };
+  const back = el("button", { type: "button", onclick: () => { stop.abort(); list().catch(fail); } }, "分析をやめる");
+  show(el("h1", {}, `「${name}」を分析中`), el("small", {}, "数十秒かかることがあります。"), log, back);
+  step("分析を始める");
+  try {
+    const r = await fetch(`/api/campaigns/${id}/analyze`, { method: "POST", signal: stop.signal });
+    if (!r.ok) throw new Error((await r.json()).error);
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buf = "", done = false;
+    for (;;) {
+      const x = await reader.read();
+      if (x.done) break;
+      const lines = (buf + x.value).split("\n");
+      buf = lines.pop();
+      for (const v of lines.map((l) => JSON.parse(l))) {
+        if (v.type === "tool") step(LABEL[v.name] ?? v.name);
+        if (v.type === "check") step("数字と件名を確かめる");
+        if (v.type === "retry") step("合わない点を直してもらう");
+        if (v.type === "error") throw new Error(v.message);
+        if (v.type === "done") done = true;
+      }
+    }
+    if (!done) throw new Error("途中で通信が切れました");
+    await report(id);
+  } catch (e) {
+    if (stop.signal.aborted) return;
+    log.append(el("li", { class: "err" }, e.message)); back.textContent = "配信一覧に戻る";
+    back.before(el("button", { type: "button", class: "go", onclick: () => analyze(id, name) }, "もう一度"), " ");
+  }
+};
+
+const report = async (id) => {
+  const { campaign: c, summary: s, report: r } = await api(`/api/campaigns/${id}`);
+  const t = s.total, a = r.analysis, fig = (v, n, d) => el("div", {}, el("b", {}, v), el("small", {}, n), el("small", {}, d));
+  const input = el("input", { id: "q", maxLength: 500, required: true, placeholder: "例：クリックも増えた？", ariaLabel: "質問" }), askBtn = el("button", { class: "go" }, "聞く"), ans = el("div", { ariaLive: "polite" });
+  const form = el("form", { onsubmit: async (e) => {
+    e.preventDefault(); askBtn.disabled = true; const q = input.value; ans.replaceChildren(el("p", {}, "考えています…"));
+    try { const x = await api(`/api/campaigns/${id}/ask`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question: q }) }); ans.replaceChildren(el("h2", {}, q), el("p", {}, x.answer), el("small", {}, `費用 ${x.costUsd.toFixed(2)}ドル`)); input.value = ""; }
+    catch (x) { ans.replaceChildren(el("p", { class: "err" }, x.message)); }
+    askBtn.disabled = false;
+  } }, input, askBtn);
+  show(el("small", {}, `${c.name}　${day(c.sentOn)}配信${S.settings.mode === "sample" ? "（見本データ）" : ""}`), el("h1", {}, a.headline),
+    el("div", { class: "fig" }, fig(t.openRate, "開封率", `${t.opens} ÷ ${t.delivered}`), fig(t.openDiff, s.pastCount ? `過去${s.pastCount}回との差` : "過去との差", t.openDiffNote), fig(t.clickRate, "クリック率", `過去は${t.pastClickRate}`)),
+    s.ab ? el("h2", {}, "件名AとBの比較") : null, s.ab ? el("div", { class: "cmp" }, el("b", {}, "A"), meter(s.ab.openRateA), el("small", {}, s.ab.subjectA), el("b", {}, "B"), meter(s.ab.openRateB), el("small", {}, s.ab.subjectB), el("small", {}, `AとBの差 ${s.ab.openDiffAminusB}（${s.ab.openDiffNote}）`)) : null,
+    el("h2", {}, "対象者別の開封率"), el("div", { class: "cmp" }, ...s.segments.flatMap((x) => [el("b", {}, x.segment), meter(x.openRate), meter(x.pastOpenRate, "old")]), el("small", {}, "上が今回、下が過去")),
+    el("p", {}, a.finding),
+    el("h2", {}, "考えられる理由（仮説）"), ...a.hypotheses.map((h) => el("p", {}, h.text, el("br"), el("small", {}, h.evidence))),
+    el("h2", {}, "次に試す件名"), el("div", { class: "ab" }, el("div", {}, el("small", {}, "A"), el("b", {}, a.nextTest.subjectA)), el("div", {}, el("small", {}, "B"), el("b", {}, a.nextTest.subjectB))), el("p", {}, a.nextTest.reason), el("div", { class: "row" }, btn("この案でメールを作る", () => create(c.id), { class: "go" })),
+    el("div", { class: "ask" }, el("b", {}, "気になることを聞く"), form, ans),
+    el("p", {}, el("small", {}, `分析と質問の費用の合計 ${r.costUsd.toFixed(2)}ドル　`), el("button", { type: "button", onclick: () => analyze(c.id, c.name) }, "分析し直す")));
+};
+// 画面を移る前に、編集中の下書きを保存する。保存できないときは移らない
+const nav = (id, go) => { document.getElementById(id).onclick = async () => {
+  running?.abort();
+  try { await leave?.(); } catch (e) { const p = el("p", { class: "err" }, `保存できないため、画面を移れません：${e.message}`); main.prepend(p); p.scrollIntoView(); return; }
+  go();
+}; };
+nav("home", () => list().catch(fail)); nav("new", () => create()); nav("conf", () => settings().catch(fail));
+api("/api/state").then((s) => { S = s; return list(); }).catch(fail);
+}

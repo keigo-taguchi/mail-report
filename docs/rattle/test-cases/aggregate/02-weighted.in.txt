@@ -1,0 +1,5 @@
+MRIO	1	aggregate
+REC	n	now	100	20	2
+REC	p1	past	100	50	10
+REC	p2	past	900	90	9
+END	3

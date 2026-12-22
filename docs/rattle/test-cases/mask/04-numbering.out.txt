@@ -1,0 +1,5 @@
+MRIO	1	mask	ok
+REC	u1	[PHONE_1]と[PHONE_2]です
+REC	u2	はい、[PHONE_2]と[EMAIL_1]ですね
+REC	u3	[EMAIL_1]と[PHONE_1]です
+END	3	2	1	0

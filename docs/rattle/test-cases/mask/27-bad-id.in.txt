@@ -1,0 +1,3 @@
+MRIO	1	mask
+REC	発言1	はい
+END	1

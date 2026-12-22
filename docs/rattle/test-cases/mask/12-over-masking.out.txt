@@ -1,0 +1,5 @@
+MRIO	1	mask	ok
+REC	u1	注文番号[PHONE_1]
+REC	u2	注文番号[POSTAL_1]
+REC	u3	[PHONE_2]時
+END	3	2	0	1

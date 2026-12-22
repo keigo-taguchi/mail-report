@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>メール分析</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e5f0f0,#0d1416);--app:light-dark(#fff,#142023);--ink:light-dark(#14161a,#e9eff0);--sub:light-dark(#50585c,#a5b3b6);--rule:light-dark(#cfd5d6,#33454a);--teal:light-dark(#0b5d63,#6cc5cb);--field:light-dark(#0b5d63,#0d5359);--tint:light-dark(#eef6f6,#1b2d31);--hot:light-dark(#c2410c,#ff9a66)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",sans-serif}
+header{background:var(--field);color:#fff}header>div,main{max-width:900px;margin:auto;padding:12px 20px}
+header nav{white-space:nowrap}header div{display:flex;align-items:center;justify-content:space-between}
+main{background:var(--app);margin-block:24px;padding:28px 32px;border-radius:8px;min-height:480px}
+h1{font-size:clamp(21px,3vw,28px);line-height:1.45;margin:0;outline:none;word-break:auto-phrase}h2{font-size:16px;margin:26px 0 4px}
+p{margin:4px 0}small{color:var(--sub);font-size:13px}
+button,input,textarea,select{font:inherit;color:inherit;min-height:44px;border:1px solid var(--rule);border-radius:5px;background:none;padding:6px 18px}
+button{cursor:pointer}button:hover{border-color:var(--teal)}button:disabled{opacity:.5;cursor:default}.go{background:var(--field);border-color:var(--field);color:#fff;font-weight:600}
+header button{border-color:#8fb9bc}:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+ol{list-style:none;padding:0;margin:18px 0}
+.rows li{display:grid;grid-template-columns:100px 1fr 190px 150px;gap:4px 18px;align-items:center;padding:12px 0;border-top:1px solid var(--rule)}
+.m{display:grid;grid-template-columns:1fr 56px;gap:10px;align-items:center;font-variant-numeric:tabular-nums}.m u{height:12px;background:var(--rule);display:block}.m i{display:block;height:100%;background:var(--teal)}.old i{opacity:.4}
+.fig{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;border-block:1px solid var(--rule);margin:18px 0;padding:14px 0}.fig b{display:block;font-size:clamp(23px,4vw,36px);line-height:1.25}.fig small{display:block}
+.cmp{display:grid;grid-template-columns:90px 1fr;gap:2px 14px;margin:10px 0}.cmp>b{grid-row:span 2;align-self:center;font-size:14px}.cmp small{grid-column:2}
+#log li{padding:10px 0;border-top:1px solid var(--rule)}#log li::before{content:"✓ ";color:var(--teal)}#log li:last-child::before{content:"… "}
+.ask{background:var(--tint);padding:16px 18px;border-radius:6px;margin-top:26px}form{display:flex;gap:10px;flex-wrap:wrap}form input{flex:1 1 240px;background:var(--app)}
+.ab{display:grid;grid-template-columns:1fr 1fr;gap:14px}.ab div{border:1px solid var(--rule);border-radius:6px;padding:12px 16px}.ab b{display:block}
+textarea{display:block;width:100%;min-height:110px;padding:10px 14px;resize:vertical}#body{min-height:280px}select{background:var(--app)}
+label{display:block;font-weight:600;margin-top:16px}label input,label select{display:block;width:100%;font-weight:400;margin-top:2px}label textarea{font-weight:400;margin-top:2px}label small{font-weight:400}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px}.row input,.row select{flex:1 1 220px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
+fieldset{border:0;border-top:1px solid var(--rule);margin:22px 0 0;padding:16px 0 0}legend{float:left;width:100%;font-weight:600;margin:0}legend+*{clear:both}
+.pick [aria-pressed=true]{background:var(--tint);border-color:var(--teal);color:var(--teal);font-weight:600}
+.chk{font-size:15px;margin:18px 0;padding:0;list-style:none}.chk li::before{content:"✓ ";color:var(--teal)}.chk .ng{color:var(--hot)}.chk .ng::before{content:"! ";color:var(--hot)}
+.duo .row{margin:0 0 10px}.duo{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:18px}dl{margin:0}dl div{border-top:1px solid var(--rule);padding:9px 0}dt{font-size:13px;color:var(--sub)}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.mail{border:1px solid var(--rule);border-radius:6px;padding:14px 16px}.mail pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:15px;border-top:1px solid var(--rule);margin:10px 0 0;padding-top:10px}
+.note{background:var(--tint);border-radius:6px;padding:12px 16px;margin:16px 0}.ok{color:var(--teal);font-weight:600}
+.err{color:var(--hot);font-weight:600}
+@media(max-width:640px){main{margin:0;border-radius:0;padding:22px 16px}.rows li{grid-template-columns:1fr 130px}.rows b{grid-column:1/-1;grid-row:1}.rows li>:last-child{grid-column:1/-1}.ab,.duo,.pair{grid-template-columns:1fr}header button{padding-inline:10px}}
+</style>
+</head>
+<body>
+<header><div><b>メール分析</b><nav><button id="home" type="button">配信一覧</button> <button id="new" type="button">作成</button> <button id="conf" type="button">設定</button></nav></div></header>
+<main id="main"></main>
+<script src="/app.js"></script>
+</body>
+</html>

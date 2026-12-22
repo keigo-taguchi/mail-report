@@ -1,0 +1,5 @@
+MRIO	1	mask
+REC	u1	お電話番号は090-0000-1234です。
+REC	u2	メールはtaro@example.comへお願いします。
+REC	u3	郵便番号は000-0001です。
+END	3

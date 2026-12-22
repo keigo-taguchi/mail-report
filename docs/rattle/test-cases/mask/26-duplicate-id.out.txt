@@ -1,0 +1,3 @@
+MRIO	1	mask	error
+ERR	duplicate_id	3
+END	0
