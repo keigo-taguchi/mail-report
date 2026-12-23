@@ -2,7 +2,7 @@
 
 公式リポジトリ https://github.com/anthropics/rattle のコミット `3237c1496bb7566637d2bacf51c67d8c984d4e56`（2026-12-17、"Initial release"）を読んでまとめました。確認日は 2026-12-22 です。この時点で、`main` のコミットはこの 1 つだけ、リリースは 0 件でした。
 
-**このページの手順は、まだ誰も試していません。** 資料を作った PC は Mac で、Rattle は動きません。公式の文書とソースを読んで書いたものです。公式の文書で確かめられなかったところには「未確認」と付けています。
+3 章と 4 章の手順は、2026-12-22 に Windows 11 の WSL2（Ubuntu 24.04）で試し、そのとおりに動きました。結果は 7 章にあります。まだ確かめていないところには「未確認」と付けています。
 
 ## 1. マシンの条件
 
@@ -17,7 +17,7 @@
 | 道具 | gcc、rustup、Bash 4.4 以降、GNU の基本コマンド（coreutils 8.31 以降）、`bazel` という名前で入れた Bazelisk | 同上 |
 
 - 取得したリポジトリは、履歴を 1 つに絞っても約 1 GB、約 59,000 ファイルでした（Mac で計測）。
-- 使う Linux の種類（Ubuntu など）は、公式に指定がありません。未確認です。
+- 使う Linux の種類（Ubuntu など）は、公式に指定がありません。WSL2 の Ubuntu 24.04 で動くことを確かめました。
 - Docker などのコンテナの中で動くかは未確認です。
 - 8 コアなど、12 コア未満での所要時間は未確認です。
 - Mac の Docker や Rosetta で x86-64 をまねて動かす方法は、公式に記載がありません。未確認なので、x86-64 の実機か仮想マシンを使ってください。
@@ -97,7 +97,7 @@ bazel test //tests/runner/stack:stack_test
 
 ### 段階 2: 自分のフォルダの最小のプログラム
 
-公式の `rattle/tests/outside` をまねて、別のフォルダに 4 つのファイルを作ります。公式の文書にあるのは、`.bazelversion` を写すことと、ラベルを `@rattle//…` と書くことです。`tests/outside` の説明にある確認は `bazel build --nobuild :program` までで、**外のフォルダから実際にビルドして動かせるかは未確認**です。
+公式の `rattle/tests/outside` をまねて、別のフォルダに 4 つのファイルを作ります。公式の文書にあるのは、`.bazelversion` を写すことと、ラベルを `@rattle//…` と書くことです。`tests/outside` の説明にある確認は `bazel build --nobuild :program` までですが、**外のフォルダから証明つきでビルドし、動かせることを確かめました**（2026-12-22）。
 
 `.bazelversion`:
 
@@ -153,7 +153,7 @@ bazel run :program
 
 外のフォルダからうまくいかないときは、公式の `rattle/` フォルダの中に部品のフォルダを置き、`//library/std` のように書く方法に切り替えてください。公式のサンプルはすべてこの形です。
 
-`rattle/.bazelrc` には `build --@rules_rust//rust/toolchain/channel=nightly` などの設定があります。外のフォルダに同じ設定が要るかは未確認です。
+`rattle/.bazelrc` には `build --@rules_rust//rust/toolchain/channel=nightly` などの設定があります。外のフォルダには、この設定がなくても動きました。
 
 ## 5. ビルドの種類
 
@@ -170,7 +170,7 @@ bazel run :program
 
 ## 6. 部品を作るときに使えるもの
 
-次は、上のコミットのソースにあることを確かめました。場所は `rattle/library/` からの相対です。**組み合わせてコンパイルしたことはありません。**
+次は、上のコミットのソースにあることを確かめました。場所は `rattle/library/` からの相対です。部品で使ったのは、標準入出力、`take`、`from_utf8`、終了コードと、`std::collections` の `BTreeMap` と `BTreeSet` です。
 
 | 用途 | 使うもの | 場所 |
 |---|---|---|
@@ -195,3 +195,33 @@ bazel run :program
 - AI に手伝わせるときは、公式の `skills/rattle` と `skills/antt` を読ませます。Rattle は Rust ではないので、Rust の知識だけで書かせないでください。
 
 読む順番は、`rattle/docs/GUIDE.md`、`rattle/tests/dialect/README.md`、`skills/rattle/SKILL.md`、必要になったら `rattle/docs/REFERENCE.md` です。
+## 7. 作業の記録（2026-12-22）
+
+| 項目 | 結果 |
+|---|---|
+| マシン | Core i7-12700（12 コア、20 スレッド）、メモリー 64 GB。WSL2 の上限は 48 GB（`.wslconfig` の `memory=48GB`） |
+| OS | Windows 11 の WSL2、Ubuntu 24.04、gcc 13.3 |
+| コンパイラのビルド | 約 2 時間 5 分。うち段階 1（Stage 1）が約 80 分 |
+| `build/rattle` の SHA-256 | `f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0` |
+| 公式の `cat` | `hello` が返った。初回 225 秒 |
+| 外のフォルダの最小のプログラム | `hello` が出た。初回 174 秒。ほとんどが標準ライブラリの検査で、フォルダごとに 1 回かかる |
+| 部品のビルド | 証明を省かずに通った。手書きの証明は使っていない。初回 193 秒 |
+
+部品は、`mail-report` と公式の `rattle` を同じフォルダに並べて置き、`mail-report/rattle/` でビルドします。Windows 側（`/mnt/c`）ではなく、Linux 側のフォルダに置いて試しました。
+
+```bash
+bazel build //...
+```
+
+```bash
+python3 ../docs/rattle/test-cases/verify.py --mask bazel-bin/mask/mr_mask --aggregate bazel-bin/aggregate/mr_aggregate
+```
+
+確かめたこと:
+
+- `verify.py` の 44 件がすべて一致した。
+- 見本の実装と、架空のデータで作ったランダムな依頼（壊れた依頼を含む）を比べ、マスク約 24.9 万件、集計約 18.8 万件がすべて一致した。
+- 上限いっぱいの依頼は、試した中でいちばん遅いもので約 30 ミリ秒だった。
+- 集計は、本体の見本データと乱数の計 3,003 件で、本体の `compare` と率と差が一致した。
+
+比べる途中で、見本の実装の誤りを 1 つ見つけて直した。`郵便番号` と番号の間に改行があっても郵便番号と読んでいた（正規表現の `$` が末尾の改行の手前にも合うため）。仕様の文章は変えていない。

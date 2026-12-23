@@ -1,0 +1,7 @@
+"""メール分析アプリの、Rattle で作る部品。設計は ../docs/rattle にある。"""
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "../../rattle/rattle",  # mail-report の隣に、公式リポジトリの rattle を置く
+)

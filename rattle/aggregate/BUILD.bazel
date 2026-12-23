@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "mr_aggregate",
+    o3 = True,
+    deps = [
+        "//wire",
+        "@rattle//library/std",
+    ],
+)
