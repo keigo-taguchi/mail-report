@@ -225,3 +225,37 @@ python3 ../docs/rattle/test-cases/verify.py --mask bazel-bin/mask/mr_mask --aggr
 - 集計は、本体の見本データと乱数の計 3,003 件で、本体の `compare` と率と差が一致した。
 
 比べる途中で、見本の実装の誤りを 1 つ見つけて直した。`郵便番号` と番号の間に改行があっても郵便番号と読んでいた（正規表現の `$` が末尾の改行の手前にも合うため）。仕様の文章は変えていない。
+
+## 8. Mac と Windows で動かす
+
+Rattle が作れるのは x86-64 Linux 用の実行ファイルだけです。Mac と Windows 用は、**同じソースを通常の Rust でビルドします**。部品のソースは、Rattle と Rust の両方が読める書き方（`.rs`）にしてあります。
+
+| 作るもの | 道具 | 使いみち |
+|---|---|---|
+| Linux 用 | Rattle と Bazel（4 章） | 証明の確認 |
+| Mac、Windows 用 | Rust と Cargo | アプリから使う |
+
+[rustup](https://rustup.rs) を入れ、使う OS の PC で、`mail-report/rattle/` の中で実行します。Windows では、rustup の案内に従って Visual Studio の C++ ビルドツールも入れます。外部のパッケージは使いません。
+
+```bash
+cargo build --release
+```
+
+`target/release/` に `mr_mask` と `mr_aggregate`（Windows は `.exe` 付き）ができます。次で確かめます。Windows では `python3` を `python` に、ファイル名を `.exe` 付きに変えます。
+
+```bash
+python3 ../docs/rattle/test-cases/verify.py --mask target/release/mr_mask --aggregate target/release/mr_aggregate
+```
+
+**証明との関係。** Rattle が証明するのは、Rattle で作った Linux 用のものです。Mac と Windows 用の実行ファイルには証明が付きません。メモリーの安全は通常の Rust の検査によります（`unsafe` は使っていません）。桁あふれを異常終了にする設定は `Cargo.toml` で Rattle とそろえています。ソースを直したら、Rattle のビルドと、使う OS での `verify.py` の両方をやり直してください。
+
+`.rs` のファイルには、Rattle の `requires` や `ensures` を書けません。約束を書いて証明したい関数は `.rt` に分ける必要があり、その部分は Rust ではビルドできなくなります。
+
+確かめたこと（2026-12-23）:
+
+| OS | 結果 |
+|---|---|
+| Windows 11（x64） | WSL から作った `.exe`（`x86_64-pc-windows-gnu`）を Windows で動かし、`verify.py` の 44 件と、ランダムな依頼（マスク約 2.4 万件、集計約 1.3 万件）がすべて一致。上限いっぱいの依頼は最大約 72 ミリ秒 |
+| Windows（MSVC） | コンパイルの検査（`cargo check`）まで。実行は未確認 |
+| Mac（Apple シリコン、Intel） | コンパイルの検査（`cargo check`）まで。**実行は未確認** |
+| Linux（x64） | Rust で作ったものと、Rattle で作り直したものの両方で 44 件が一致 |

@@ -2,8 +2,6 @@
 //!
 //! 失敗の返事に入れるのは、エラーの名前と行番号だけ。入力の文字を持つ値は Failure に入れない。
 
-#![dialect(Rust)]
-
 use std::collections::BTreeSet;
 use std::io::{self, Read, Write};
 use std::process::ExitCode;
