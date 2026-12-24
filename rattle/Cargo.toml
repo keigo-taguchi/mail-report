@@ -1,0 +1,15 @@
+# Mac と Windows 用。同じソースを、Rattle では Bazel が、Rust では Cargo がビルドする。
+[workspace]
+members = ["wire", "mask", "aggregate"]
+resolver = "3"
+
+[workspace.package]
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+# Rattle と同じに、桁あふれと内部の誤りは異常終了にする。
+[profile.release]
+overflow-checks = true
+panic = "abort"
+strip = true

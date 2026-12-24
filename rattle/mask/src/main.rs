@@ -1,7 +1,5 @@
 //! 個人情報マスク（docs/rattle/masking.md）。
 
-#![dialect(Rust)]
-
 mod find;
 
 use find::{Found, Kind};

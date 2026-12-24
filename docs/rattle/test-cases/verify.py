@@ -226,7 +226,7 @@ def main():
     exes = {"mask": args.mask, "aggregate": args.aggregate}
     cases, failed, ran = json.loads((HERE / "cases.json").read_text("utf-8")), 0, 0
     listed = {c[k] for c in cases for k in ("input", "expected") if k in c}
-    found = {str(p.relative_to(HERE)) for op in exes for p in (HERE / op).iterdir()}
+    found = {p.relative_to(HERE).as_posix() for op in exes for p in (HERE / op).iterdir()}
     if listed != found:
         sys.exit(f"cases.json とファイルが合わない: {sorted(listed ^ found)}")
     for c in cases:

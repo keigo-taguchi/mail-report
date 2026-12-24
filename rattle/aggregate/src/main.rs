@@ -1,7 +1,5 @@
 //! 開封率の集計（docs/rattle/aggregation.md）。小数型は使わない。
 
-#![dialect(Rust)]
-
 use std::process::ExitCode;
 use wire::{Fault, Operation, Shape};
 
