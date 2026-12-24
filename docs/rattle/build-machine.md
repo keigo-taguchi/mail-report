@@ -257,5 +257,6 @@ python3 ../docs/rattle/test-cases/verify.py --mask target/release/mr_mask --aggr
 |---|---|
 | Windows 11（x64） | WSL から作った `.exe`（`x86_64-pc-windows-gnu`）を Windows で動かし、`verify.py` の 44 件と、ランダムな依頼（マスク約 2.4 万件、集計約 1.3 万件）がすべて一致。上限いっぱいの依頼は最大約 72 ミリ秒 |
 | Windows（MSVC） | コンパイルの検査（`cargo check`）まで。実行は未確認 |
-| Mac（Apple シリコン、Intel） | コンパイルの検査（`cargo check`）まで。**実行は未確認** |
+| Mac（Apple シリコン、macOS 27.3） | Rust 1.100.1 の `cargo build --release` で作り、`verify.py` の 44 件と、ランダムな依頼（マスク 3 万件、集計 1.5 万件）がすべて一致。上限（1,048,576 バイト）近くのマスクの依頼は、6 種類を 5 回ずつ試し、起動の時間を含めて最大約 19 ミリ秒 |
+| Mac（Intel） | コンパイルの検査（`cargo check`）まで。**実行は未確認** |
 | Linux（x64） | Rust で作ったものと、Rattle で作り直したものの両方で 44 件が一致 |
